@@ -1,0 +1,370 @@
+{
+  "name": "Clinica Odontologica - Atendimento WhatsApp e Agendamento",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-webhook",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "WebhookNode",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "phone",
+              "value": "={{$json[\"from\"] || $json[\"phone\"]}}"
+            },
+            {
+              "name": "message",
+              "value": "={{$json[\"text\"] || $json[\"body\"] || $json[\"message\"]}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "SetParsed",
+      "name": "Set Parsed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "={{$env.WHATSAPP_GATEWAY_URL}}/send-message",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "={\"to\": $json[\"phone\"], \"text\": $json[\"reply\"] }"
+      },
+      "id": "SendWhatsApp",
+      "name": "Send WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [950, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Decide intent: greeting, agendamento, confirm, other\nconst msg = (items[0].json.message || '').toLowerCase();\nlet intent = 'other';\nif (/^oi|^ol[aá]|^bom dia|boa tarde|boa noite/.test(msg)) intent = 'greeting';\nif (/agendar|marcar|consulta|hor[aá]rio/.test(msg)) intent = 'agendamento';\nif (/confirmar|confirmo|esta confirmado|confirmado/.test(msg)) intent = 'confirm';\nreturn [{ json: { intent, original: items[0].json } }];"
+      },
+      "id": "IntentDetector",
+      "name": "Intent Detector",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.intent}}",
+              "operation": "equals",
+              "value2": "greeting"
+            }
+          ]
+        }
+      },
+      "id": "IfGreeting",
+      "name": "If Greeting",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [800, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.intent}}",
+              "operation": "equals",
+              "value2": "agendamento"
+            }
+          ]
+        }
+      },
+      "id": "IfAgendamento",
+      "name": "If Agendamento",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [800, 350]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            { "name": "reply", "value": "Ol\u00e1! Obrigado por contactar a Cl\u00ednica. Oferecemos limpeza, restaura\u00e7\u00e3o, implante e avalia\u00e7\u00e3o. Deseja agendar uma consulta?" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "SetGreetingReply",
+      "name": "Set Greeting Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [900, 150]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            { "name": "reply", "value": "Perfeito — para agendar, por favor escolha uma data e hora. Voc\u00ea pode responder com 'Agendar: YYYY-MM-DD HH:MM' ou usar o link para escolher um hor\u00e1rio." },
+            { "name": "booking_link", "value": "={{ 'https://' + $env.BOOKING_HOST + '/book?phone=' + $json.phone }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "SetAgendamentoReply",
+      "name": "Set Agendamento Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [900, 350]
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "sheetId": "={{$env.GOOGLE_SHEETS_ID}}",
+        "range": "Sheet1!A:D",
+        "options": {},
+        "values": "={{ [[ $json.phone, $json.original && $json.original.contactName || '', new Date().toISOString().split('T')[0], '' ]] }}"
+      },
+      "id": "AddToSheets",
+      "name": "Add To Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 1,
+      "position": [1150, 300]
+    },
+    {
+      "parameters": {
+        "operation": "createEvent",
+        "calendarId": "primary",
+        "start": "={{$json.start}}",
+        "end": "={{$json.end}}",
+        "summary": "Consulta - ${{$json.patientName || $json.original.contactName || 'Paciente'}}",
+        "description": "Agendamento via WhatsApp",
+        "options": {}
+      },
+      "id": "CreateEvent",
+      "name": "Create Google Calendar Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1,
+      "position": [1150, 450]
+    },
+    {
+      "parameters": {
+        "functionCode": "// calcula horário do lembrete 24h antes\nconst start = new Date(items[0].json.start);\nconst reminder = new Date(start.getTime() - 24*60*60000);\nreturn [{ json: { reminderTime: reminder.toISOString(), phone: items[0].json.phone, patientName: items[0].json.patientName, start: items[0].json.start } }];"
+      },
+      "id": "Set Reminder Time",
+      "name": "Set Reminder Time",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1350, 450]
+    },
+    {
+      "parameters": {
+        "mode": "until",
+        "untilDate": "={{$json.reminderTime}}",
+        "options": {}
+      },
+      "id": "Wait For Reminder",
+      "name": "Wait For Reminder",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [1550, 450]
+    },
+    {
+      "parameters": {
+        "triggerTimes": [
+          { "item": { "mode": "everyDay", "time": "09:00" } }
+        ],
+        "options": {}
+      },
+      "id": "DailyCron",
+      "name": "Daily Cron",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [250, 600]
+    },
+    {
+      "parameters": {
+        "functionCode": "// This node checks Google Sheets for patients with last appointment >= 7 months and sends reminders\nconst rows = items[0].json.rows || [];\nconst toSend = [];\nconst now = new Date();\nrows.forEach(r => {\n  const phone = r[0];\n  const name = r[1];\n  const last = r[2];\n  if(!last) return;\n  const lastDate = new Date(last);\n  const diffMonths = (now.getFullYear() - lastDate.getFullYear())*12 + (now.getMonth()-lastDate.getMonth());\n  if(diffMonths >= 7) toSend.push({ phone, name });\n});\nreturn toSend.map(p=>({ json: p }));"
+      },
+      "id": "Check7Months",
+      "name": "Check 7 Months",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 600]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "sheetId": "={{$env.GOOGLE_SHEETS_ID}}",
+        "range": "Sheet1!A:C",
+        "options": {}
+      },
+      "id": "GetAllPatients",
+      "name": "Get All Patients",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 1,
+      "position": [650, 600]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            { "value1": "={{$json.intent}}", "operation": "equals", "value2": "agendamento" }
+          ]
+        }
+      },
+      "id": "IfCreateBooking",
+      "name": "If Create Booking",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 350]
+    },
+    {
+      "parameters": {
+        "functionCode": "// parse booking from message like 'Agendar: 2025-09-20 14:30'\nconst body = items[0].json.original.message || '';\nconst m = body.match(/(\\d{4}-\\d{2}-\\d{2})\\s*(\\d{2}:\\d{2})/);\nif(!m) return [{ json: { ok: false } }];\nconst start = new Date(m[1] + 'T' + m[2] + ':00');\nconst end = new Date(start.getTime() + 30*60000);\nreturn [{ json: { ok: true, start: start.toISOString(), end: end.toISOString(), patientName: items[0].json.original.contactName || '', phone: items[0].json.phone } }];"
+      },
+      "id": "ParseBooking",
+      "name": "Parse Booking",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1150, 350]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            { "name": "reply", "value": "Agendamento confirmado! Enviarei os detalhes e atualizarei sua agenda." }
+          ]
+        },
+      "options": {}
+      },
+      "id": "SetBookingConfirmReply",
+      "name": "Set Booking Confirm Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1350, 350]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            { "name": "reply", "value": "Lembrete: sua consulta é amanhã. Por favor confirme respondendo 'Confirmar' ou 'Remarcar'." }
+          ]
+        },
+        "options": {}
+      },
+      "id": "SetReminderReply",
+      "name": "Set Reminder Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1350, 600]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            { "value1": "={{$json.intent}}", "operation": "equals", "value2": "confirm" }
+          ]
+        }
+      },
+      "id": "IfConfirm",
+      "name": "If Confirm",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [800, 450]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            { "name": "reply", "value": "Obrigado, sua confirmação foi registrada." }
+          ]
+        },
+        "options": {}
+      },
+      "id": "SetConfirmReply",
+      "name": "Set Confirm Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [950, 500]
+    },
+    {
+      "parameters": {
+        "mode": "for",
+        "amount": 6,
+        "unit": "hours",
+        "options": {}
+      },
+      "id": "Wait Confirmation Timeout",
+      "name": "Wait Confirmation Timeout",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [1550, 700]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            { "name": "reply", "value": "Não recebemos sua confirmação. Deseja remarcar? Responda com 'Remarcar: YYYY-MM-DD HH:MM' ou escreva 'Remarcar' para que eu te envie opções." }
+          ]
+        },
+        "options": {}
+      },
+      "id": "SetNoConfirmReply",
+      "name": "Set NoConfirm Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1750, 700]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "sheetId": "={{$env.GOOGLE_SHEETS_ID}}",
+        "range": "Sheet1!E:G",
+        "options": {},
+        "values": "={{ [[ $json.phone, 'confirm', new Date().toISOString() ]] }}"
+      },
+      "id": "LogConfirmation",
+      "name": "Log Confirmation",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 1,
+      "position": [1150, 500]
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [ [ { "node": "Set Parsed", "type": "main", "index": 0 } ] ] },
+    "Set Parsed": { "main": [ [ { "node": "Intent Detector", "type": "main", "index": 0 } ] ] },
+    "Intent Detector": { "main": [ [ { "node": "If Greeting", "type": "main", "index": 0 }, { "node": "If Agendamento", "type": "main", "index": 0 }, { "node": "If Create Booking", "type": "main", "index": 0 }, { "node": "If Confirm", "type": "main", "index": 0 } ] ] },
+    "If Greeting": { "main": [ [ { "node": "Set Greeting Reply", "type": "main", "index": 0 } ] ] },
+    "If Agendamento": { "main": [ [ { "node": "Set Agendamento Reply", "type": "main", "index": 0 } ] ] },
+    "Set Greeting Reply": { "main": [ [ { "node": "Send WhatsApp", "type": "main", "index": 0 } ] ] },
+    "Set Agendamento Reply": { "main": [ [ { "node": "Send WhatsApp", "type": "main", "index": 0 }, { "node": "Add To Google Sheets", "type": "main", "index": 0 } ] ] },
+    "If Create Booking": { "main": [ [ { "node": "Parse Booking", "type": "main", "index": 0 } ] ] },
+    "Parse Booking": { "main": [ [ { "node": "Create Google Calendar Event", "type": "main", "index": 0 }, { "node": "Set Booking Confirm Reply", "type": "main", "index": 0 } ] ] },
+    "Create Google Calendar Event": { "main": [ [ { "node": "Add To Google Sheets", "type": "main", "index": 0 }, { "node": "Set Reminder Time", "type": "main", "index": 0 } ] ] },
+    "Set Reminder Time": { "main": [ [ { "node": "Wait For Reminder", "type": "main", "index": 0 } ] ] },
+    "Wait For Reminder": { "main": [ [ { "node": "Set Reminder Reply", "type": "main", "index": 0 } ] ] },
+    "Set Reminder Reply": { "main": [ [ { "node": "Send WhatsApp", "type": "main", "index": 0 }, { "node": "Wait Confirmation Timeout", "type": "main", "index": 0 } ] ] },
+    "Wait Confirmation Timeout": { "main": [ [ { "node": "Set NoConfirm Reply", "type": "main", "index": 0 } ] ] },
+    "Set NoConfirm Reply": { "main": [ [ { "node": "Send WhatsApp", "type": "main", "index": 0 } ] ] },
+    "Set Booking Confirm Reply": { "main": [ [ { "node": "Send WhatsApp", "type": "main", "index": 0 } ] ] },
+    "If Confirm": { "main": [ [ { "node": "Set Confirm Reply", "type": "main", "index": 0 } ] ] },
+    "Set Confirm Reply": { "main": [ [ { "node": "Send WhatsApp", "type": "main", "index": 0 }, { "node": "Log Confirmation", "type": "main", "index": 0 } ] ] },
+    "Daily Cron": { "main": [ [ { "node": "Get All Patients", "type": "main", "index": 0 } ] ] },
+    "Get All Patients": { "main": [ [ { "node": "Check 7 Months", "type": "main", "index": 0 } ] ] },
+    "Check 7 Months": { "main": [ [ { "node": "Set Reminder Reply", "type": "main", "index": 0 } ] ] },
+    "Add To Google Sheets": { "main": [ [] ] },
+    "Send WhatsApp": { "main": [ [] ] },
+    "Log Confirmation": { "main": [ [] ] }
+  }
+}

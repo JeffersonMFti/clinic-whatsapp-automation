@@ -1,0 +1,220 @@
+{
+  "description": "Exemplos de payloads para o webhook do sistema de automação da clínica",
+  "webhook_url": "https://seu-n8n.com/webhook/whatsapp-webhook",
+  "examples": {
+    "greeting": {
+      "description": "Saudação inicial do paciente",
+      "payload": {
+        "from": "+5511999999999",
+        "text": "Oi, boa tarde!",
+        "contactName": "João Silva",
+        "timestamp": "2025-09-17T14:30:00Z",
+        "messageId": "msg_greeting_001"
+      },
+      "expected_response": "Saudação + apresentação dos serviços",
+      "intent_detected": "greeting"
+    },
+    "booking_request": {
+      "description": "Solicitação genérica de agendamento",
+      "payload": {
+        "from": "+5511888888888",
+        "text": "Quero agendar uma consulta",
+        "contactName": "Maria Santos",
+        "timestamp": "2025-09-17T15:00:00Z",
+        "messageId": "msg_booking_request_001"
+      },
+      "expected_response": "Instruções de agendamento + link",
+      "intent_detected": "agendamento"
+    },
+    "direct_booking": {
+      "description": "Agendamento direto com data e hora específicas",
+      "payload": {
+        "from": "+5511777777777",
+        "text": "Agendar: 2025-12-25 14:30",
+        "contactName": "Pedro Costa",
+        "timestamp": "2025-09-17T15:30:00Z",
+        "messageId": "msg_direct_booking_001"
+      },
+      "expected_response": "Confirmação do agendamento + criação no Calendar",
+      "intent_detected": "agendamento",
+      "actions": [
+        "Parse da data/hora",
+        "Criação do evento no Google Calendar",
+        "Adição ao Google Sheets",
+        "Cálculo do lembrete 24h antes"
+      ]
+    },
+    "confirmation": {
+      "description": "Confirmação de consulta agendada",
+      "payload": {
+        "from": "+5511666666666",
+        "text": "Confirmar",
+        "contactName": "Ana Oliveira",
+        "timestamp": "2025-09-17T16:00:00Z",
+        "messageId": "msg_confirmation_001"
+      },
+      "expected_response": "Confirmação registrada",
+      "intent_detected": "confirm",
+      "actions": [
+        "Log da confirmação no Google Sheets",
+        "Envio de resposta de confirmação"
+      ]
+    },
+    "reschedule": {
+      "description": "Reagendamento de consulta existente",
+      "payload": {
+        "from": "+5511555555555",
+        "text": "Remarcar: 2025-12-26 15:00",
+        "contactName": "Carlos Mendes",
+        "timestamp": "2025-09-17T16:30:00Z",
+        "messageId": "msg_reschedule_001"
+      },
+      "expected_response": "Reagendamento confirmado",
+      "intent_detected": "agendamento",
+      "actions": [
+        "Parse da nova data/hora",
+        "Atualização do evento no Google Calendar",
+        "Atualização no Google Sheets"
+      ]
+    },
+    "invalid_message": {
+      "description": "Mensagem que não corresponde a nenhum intent",
+      "payload": {
+        "from": "+5511444444444",
+        "text": "xpto123 mensagem random",
+        "contactName": "Usuário Teste",
+        "timestamp": "2025-09-17T17:00:00Z",
+        "messageId": "msg_invalid_001"
+      },
+      "expected_response": "Resposta genérica + redirecionamento",
+      "intent_detected": "other"
+    },
+    "variations": {
+      "greeting_variations": [
+        "Oi",
+        "Olá",
+        "Bom dia",
+        "Boa tarde",
+        "Boa noite",
+        "Oi, tudo bem?",
+        "Olá, como vai?"
+      ],
+      "booking_variations": [
+        "Quero agendar",
+        "Preciso marcar uma consulta",
+        "Gostaria de agendar um horário",
+        "Tem horário disponível?",
+        "Quero marcar",
+        "Agendar consulta"
+      ],
+      "confirmation_variations": [
+        "Confirmar",
+        "Confirmo",
+        "Está confirmado",
+        "Confirmado",
+        "Sim, confirmo",
+        "Ok, confirmado"
+      ],
+      "date_formats": [
+        "Agendar: 2025-12-25 14:30",
+        "Agendar: 25/12/2025 14:30",
+        "Agendar: 25-12-2025 às 14:30",
+        "Remarcar: 2025-12-26 15:00",
+        "Remarcar para: 26/12/2025 15:00"
+      ]
+    }
+  },
+  "test_scenarios": {
+    "complete_flow": {
+      "description": "Fluxo completo: saudação -> agendamento -> confirmação",
+      "steps": [
+        {
+          "step": 1,
+          "action": "Enviar saudação",
+          "payload_ref": "greeting"
+        },
+        {
+          "step": 2,
+          "action": "Solicitar agendamento",
+          "payload_ref": "booking_request"
+        },
+        {
+          "step": 3,
+          "action": "Agendar diretamente",
+          "payload_ref": "direct_booking"
+        },
+        {
+          "step": 4,
+          "action": "Aguardar lembrete (24h)",
+          "note": "Sistema envia lembrete automaticamente"
+        },
+        {
+          "step": 5,
+          "action": "Confirmar consulta",
+          "payload_ref": "confirmation"
+        }
+      ]
+    },
+    "timeout_flow": {
+      "description": "Fluxo com timeout: agendamento -> sem confirmação -> oferecimento de reagendamento",
+      "steps": [
+        {
+          "step": 1,
+          "action": "Agendar consulta",
+          "payload_ref": "direct_booking"
+        },
+        {
+          "step": 2,
+          "action": "Sistema envia lembrete",
+          "note": "Após 24h automaticamente"
+        },
+        {
+          "step": 3,
+          "action": "Aguardar timeout (6h)",
+          "note": "Paciente não confirma"
+        },
+        {
+          "step": 4,
+          "action": "Sistema oferece reagendamento",
+          "note": "Mensagem automática após timeout"
+        }
+      ]
+    },
+    "checkup_flow": {
+      "description": "Fluxo de check-up: sistema identifica paciente com +7 meses",
+      "trigger": "Cron diário (09:00)",
+      "steps": [
+        {
+          "step": 1,
+          "action": "Sistema consulta Google Sheets",
+          "note": "Busca pacientes com última consulta >= 7 meses"
+        },
+        {
+          "step": 2,
+          "action": "Envia lembrete de check-up",
+          "note": "Mensagem automática para retorno"
+        },
+        {
+          "step": 3,
+          "action": "Paciente responde interessado",
+          "payload_ref": "booking_request"
+        },
+        {
+          "step": 4,
+          "action": "Fluxo normal de agendamento",
+          "note": "Mesmo processo de agendamento padrão"
+        }
+      ]
+    }
+  },
+  "curl_examples": {
+    "greeting": "curl -X POST https://seu-n8n.com/webhook/whatsapp-webhook -H 'Content-Type: application/json' -d '{\"from\": \"+5511999999999\", \"text\": \"Oi, boa tarde!\", \"contactName\": \"Jo\u00e3o Silva\"}'",
+    "booking": "curl -X POST https://seu-n8n.com/webhook/whatsapp-webhook -H 'Content-Type: application/json' -d '{\"from\": \"+5511999999999\", \"text\": \"Agendar: 2025-12-25 14:30\", \"contactName\": \"Jo\u00e3o Silva\"}'",
+    "confirmation": "curl -X POST https://seu-n8n.com/webhook/whatsapp-webhook -H 'Content-Type: application/json' -d '{\"from\": \"+5511999999999\", \"text\": \"Confirmar\", \"contactName\": \"Jo\u00e3o Silva\"}'"
+  },
+  "powershell_examples": {
+    "greeting": "Invoke-RestMethod -Method Post -Uri 'https://seu-n8n.com/webhook/whatsapp-webhook' -Body (@{ from = '+5511999999999'; text = 'Oi, boa tarde!'; contactName = 'Jo\u00e3o Silva' } | ConvertTo-Json) -ContentType 'application/json'",
+    "booking": "Invoke-RestMethod -Method Post -Uri 'https://seu-n8n.com/webhook/whatsapp-webhook' -Body (@{ from = '+5511999999999'; text = 'Agendar: 2025-12-25 14:30'; contactName = 'Jo\u00e3o Silva' } | ConvertTo-Json) -ContentType 'application/json'",
+    "confirmation": "Invoke-RestMethod -Method Post -Uri 'https://seu-n8n.com/webhook/whatsapp-webhook' -Body (@{ from = '+5511999999999'; text = 'Confirmar'; contactName = 'Jo\u00e3o Silva' } | ConvertTo-Json) -ContentType 'application/json'"
+  }
+}
